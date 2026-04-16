@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🎉 Лов на съкровища!</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Comic Sans MS',cursive,sans-serif;background:#2d1b69;color:#fff;overflow:hidden;height:100dvh;width:100vw;position:relative}
+#scanner-container{width:100%;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+#scanner-title{font-size:2rem;color:#ffe135;text-shadow:2px 2px 4px rgba(0,0,0,.5);margin-bottom:12px;text-align:center}
+#reader{width:min(90vw,400px);height:min(90vw,400px);border:4px solid #ffe135;border-radius:16px;overflow:hidden}
+#reader video{object-fit:cover}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.95);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:100;padding:16px}
+#overlay.active{display:flex}
+#video-player{width:min(95vw,640px);max-height:60dvh;border-radius:12px;background:#000}
+#close-btn{margin-top:20px;padding:20px 60px;font-size:1.8rem;font-weight:bold;background:#e01b1b;color:#fff;border:none;border-radius:16px;cursor:pointer;box-shadow:0 6px 0 #a01010;active:transform:translateY(3px)}
+#close-btn:active{transform:translateY(3px);box-shadow:0 3px 0 #a01010}
+#win-overlay{position:fixed;inset:0;background:rgba(45,27,105,.97);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:200;padding:16px}
+#win-overlay.active{display:flex}
+#win-title{font-size:2.5rem;color:#ffe135;text-shadow:3px 3px 6px rgba(0,0,0,.5);margin-bottom:10px}
+#win-emojis{font-size:4rem;margin-bottom:10px}
+#win-video{width:min(95vw,640px);max-height:50dvh;border-radius:12px;background:#000}
+#win-close-btn{margin-top:16px;padding:18px 50px;font-size:1.6rem;font-weight:bold;background:#e01b1b;color:#fff;border:none;border-radius:16px;cursor:pointer;box-shadow:0 6px 0 #a01010}
+#win-close-btn:active{transform:translateY(3px);box-shadow:0 3px 0 #a01010}
+#admin-corner{position:fixed;top:0;left:0;width:60px;height:60px;z-index:300}
+#permission-msg{text-align:center;font-size:1.3rem;color:#ffe135;padding:20px}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-20px)}}
+.bounce{animation:bounce .6s ease-in-out infinite}
+.bounce-delay{animation:bounce .6s ease-in-out infinite;animation-delay:.3s}
+</style>
+</head>
+<body>
+
+<div id="admin-corner"></div>
+
+<div id="scanner-container">
+  <div id="scanner-title">📷 Сканирай кода!</div>
+  <div id="reader"></div>
+  <p id="permission-msg" style="display:none">Моля, разреши камерата! 📸</p>
+</div>
+
+<div id="overlay">
+  <video id="video-player" controls playsinline></video>
+  <button id="close-btn">ЗАТВОРИ</button>
+</div>
+
+<div id="win-overlay">
+  <div id="win-title">🏆 НАМЕРИ СЪКРОВИЩЕТО! 🏆</div>
+  <div id="win-emojis"><span class="bounce" style="display:inline-block">🐱</span> <span class="bounce-delay" style="display:inline-block">🐶</span></div>
+  <video id="win-video" controls playsinline></video>
+  <button id="win-close-btn">ЗАТВОРИ</button>
+</div>
+
+<script>
+(function(){
+  let scanner = null;
+  let scanning = false;
+  let confettiInterval = null;
+  let adminTaps = 0;
+  let adminTimer = null;
+
+  // Admin override: tap top-left corner 3 times
+  document.getElementById('admin-corner').addEventListener('click', function(){
+    adminTaps++;
+    clearTimeout(adminTimer);
+    adminTimer = setTimeout(()=>{ adminTaps=0 }, 1500);
+    if(adminTaps >= 3){
+      adminTaps = 0;
+      const url = prompt('Въведи URL:');
+      if(url) handleScan(url);
+    }
+  });
+
+  function startScanner(){
+    if(scanning) return;
+    const config = { fps: 15, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 };
+    scanner = new Html5Qrcode("reader");
+    scanner.start(
+      { facingMode: "environment" },
+      config,
+      onScanSuccess,
+      ()=>{}
+    ).then(()=>{ scanning = true })
+    .catch(err=>{
+      console.error(err);
+      document.getElementById('permission-msg').style.display = 'block';
+    });
+  }
+
+  function stopScanner(){
+    if(scanner && scanning){
+      scanner.stop().then(()=>{ scanning = false }).catch(()=>{});
+    }
+  }
+
+  function onScanSuccess(decodedText){
+    if(!decodedText) return;
+    handleScan(decodedText);
+  }
+
+  function handleScan(url){
+    stopScanner();
+    if(url.toUpperCase().includes('YOUWIN')){
+      showWin(url);
+    } else {
+      showVideo(url);
+    }
+  }
+
+  function showVideo(url){
+    const overlay = document.getElementById('overlay');
+    const video = document.getElementById('video-player');
+    video.src = url;
+    overlay.classList.add('active');
+    video.play().catch(()=>{});
+  }
+
+  document.getElementById('close-btn').addEventListener('click', function(){
+    const video = document.getElementById('video-player');
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    document.getElementById('overlay').classList.remove('active');
+    startScanner();
+  });
+
+  function showWin(url){
+    const overlay = document.getElementById('win-overlay');
+    const video = document.getElementById('win-video');
+    video.src = url;
+    overlay.classList.add('active');
+    video.play().catch(()=>{});
+    // Confetti
+    confettiInterval = setInterval(()=>{
+      confetti({ particleCount: 30, spread: 80, origin:{ x: Math.random(), y: Math.random()*0.6 }});
+    }, 300);
+  }
+
+  document.getElementById('win-close-btn').addEventListener('click', function(){
+    const video = document.getElementById('win-video');
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    document.getElementById('win-overlay').classList.remove('active');
+    if(confettiInterval){ clearInterval(confettiInterval); confettiInterval=null; }
+    startScanner();
+  });
+
+  startScanner();
+})();
+</script>
+</body>
+</html>
